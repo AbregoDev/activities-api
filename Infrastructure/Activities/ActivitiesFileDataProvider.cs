@@ -6,19 +6,14 @@ namespace Infrastructure.Activities;
 
 public sealed class ActivitiesFileDataProvider : IActivityRepository
 {
-    const string FILE_NAME = "App_Data/activities-db.json"; 
-    private readonly string _filePath = Path.GetFullPath(FILE_NAME);
-    private readonly List<Activity> _inMemoryActivities = [];
+    private const string DefaultFilePath = "App_Data/activities-db.json";
+    private readonly string _filePath;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
-    public ActivitiesFileDataProvider()
+    public ActivitiesFileDataProvider(string? filePath = null)
     {
+        _filePath = Path.GetFullPath(string.IsNullOrWhiteSpace(filePath) ? DefaultFilePath : filePath);
         EnsureFileExists();
-
-        using var stream = File.OpenRead(_filePath);
-        var activities = JsonSerializer.Deserialize<StoredActivity[]>(stream)
-            ?? throw new JsonException("The activities file must contain an array.");
-        _inMemoryActivities.AddRange(activities.Select(activity => activity.ToActivity()));
     }
 
     private void EnsureFileExists()
@@ -41,9 +36,9 @@ public sealed class ActivitiesFileDataProvider : IActivityRepository
         await _gate.WaitAsync(ct);
         try
         {
-            ct.ThrowIfCancellationRequested();
+            var activities = await LoadActivitiesAsync(ct);
             var storedActivity = Copy(activity);
-            var activities = new List<Activity>(_inMemoryActivities) { storedActivity };
+            activities.Add(storedActivity);
             await SaveActivitiesAsync(activities, ct);
             return Copy(storedActivity);
         }
@@ -58,9 +53,8 @@ public sealed class ActivitiesFileDataProvider : IActivityRepository
         await _gate.WaitAsync(ct);
         try
         {
-            ct.ThrowIfCancellationRequested();
-            var activity = FindActivity(id);
-            var activities = new List<Activity>(_inMemoryActivities);
+            var activities = await LoadActivitiesAsync(ct);
+            var activity = FindActivity(activities, id);
             activities.Remove(activity);
             await SaveActivitiesAsync(activities, ct);
         }
@@ -75,8 +69,8 @@ public sealed class ActivitiesFileDataProvider : IActivityRepository
         await _gate.WaitAsync(ct);
         try
         {
-            ct.ThrowIfCancellationRequested();
-            return _inMemoryActivities.Select(Copy).ToArray();
+            var activities = await LoadActivitiesAsync(ct);
+            return activities.Select(Copy).ToArray();
         }
         finally
         {
@@ -90,8 +84,8 @@ public sealed class ActivitiesFileDataProvider : IActivityRepository
         await _gate.WaitAsync(ct);
         try
         {
-            ct.ThrowIfCancellationRequested();
-            return _inMemoryActivities
+            var activities = await LoadActivitiesAsync(ct);
+            return activities
                 .Where(activity => activity.Date >= startDate && activity.Date <= endDate)
                 .OrderBy(activity => activity.Date)
                 .ThenBy(activity => activity.StartTime)
@@ -110,8 +104,8 @@ public sealed class ActivitiesFileDataProvider : IActivityRepository
         await _gate.WaitAsync(ct);
         try
         {
-            ct.ThrowIfCancellationRequested();
-            return Copy(FindActivity(id));
+            var activities = await LoadActivitiesAsync(ct);
+            return Copy(FindActivity(activities, id));
         }
         finally
         {
@@ -128,8 +122,8 @@ public sealed class ActivitiesFileDataProvider : IActivityRepository
         await _gate.WaitAsync(ct);
         try
         {
-            ct.ThrowIfCancellationRequested();
-            var existingActivity = FindActivity(id);
+            var activities = await LoadActivitiesAsync(ct);
+            var existingActivity = FindActivity(activities, id);
             var activity = Copy(existingActivity);
             activity.Name = data.Name ?? activity.Name;
             activity.Date = data.Date ?? activity.Date;
@@ -139,7 +133,6 @@ public sealed class ActivitiesFileDataProvider : IActivityRepository
             activity.IsCompleted = data.IsCompleted ?? activity.IsCompleted;
 
             var result = Copy(activity);
-            var activities = new List<Activity>(_inMemoryActivities);
             activities[activities.IndexOf(existingActivity)] = activity;
             await SaveActivitiesAsync(activities, ct);
             return result;
@@ -150,9 +143,18 @@ public sealed class ActivitiesFileDataProvider : IActivityRepository
         }
     }
 
-    private Activity FindActivity(Guid id)
+    private async Task<List<Activity>> LoadActivitiesAsync(CancellationToken ct)
     {
-        return _inMemoryActivities.FirstOrDefault(activity => activity.Id == id)
+        await using var stream = File.OpenRead(_filePath);
+        var activities = await JsonSerializer.DeserializeAsync<StoredActivity[]>(
+            stream, cancellationToken: ct)
+            ?? throw new JsonException("The activities file must contain an array.");
+        return activities.Select(activity => activity.ToActivity()).ToList();
+    }
+
+    private static Activity FindActivity(List<Activity> activities, Guid id)
+    {
+        return activities.FirstOrDefault(activity => activity.Id == id)
             ?? throw new KeyNotFoundException($"Activity with id {id} not found.");
     }
 
@@ -174,8 +176,6 @@ public sealed class ActivitiesFileDataProvider : IActivityRepository
 
             ct.ThrowIfCancellationRequested();
             File.Move(temporaryPath, _filePath, overwrite: true);
-            _inMemoryActivities.Clear();
-            _inMemoryActivities.AddRange(activities);
         }
         finally
         {

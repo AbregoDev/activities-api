@@ -6,9 +6,10 @@ namespace Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services)
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services, string? activitiesFilePath = null)
     {
-        services.AddSingleton<IActivityRepository, ActivitiesFileDataProvider>();
+        services.AddSingleton<IActivityRepository>(_ => new ActivitiesFileDataProvider(activitiesFilePath));
 
         return services;
     }
