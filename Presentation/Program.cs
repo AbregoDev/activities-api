@@ -12,7 +12,9 @@ const string ClientCorsPolicy = "ClientCorsPolicy";
 builder.Services.AddCors(options =>
 {
     options.AddPolicy(ClientCorsPolicy, policy => policy
-        .WithOrigins("http://localhost:4200")
+        .WithOrigins(
+            "http://localhost:4200",
+            "https://kind-island-018daf910.5.azurestaticapps.net")
         .AllowAnyHeader()
         .AllowAnyMethod());
 });
