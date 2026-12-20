@@ -11,7 +11,7 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole(options => options.LogToStandardErrorThreshold = LogLevel.Trace);
 
 builder.Services.AddApplication();
-builder.Services.AddInfrastructure(Environment.GetEnvironmentVariable("ACTIVITIES_DB_PATH"));
+builder.Services.AddInfrastructure();
 builder.Services
     .AddMcpServer()
     .WithStdioServerTransport()
