@@ -7,7 +7,7 @@ using Application.Activities.UpdateActivity;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
 
-namespace Mcp;
+namespace Presentation.Mcp;
 
 [McpServerToolType]
 public static class ActivitiesMcpTools

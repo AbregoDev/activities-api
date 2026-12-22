@@ -1,6 +1,6 @@
 using Domain.Entities;
 
-namespace Mcp;
+namespace Presentation.Mcp;
 
 public sealed record ActivityResult(
     Guid Id,

@@ -1,5 +1,6 @@
 using Application;
 using Infrastructure;
+using Presentation.Auth;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -7,6 +8,11 @@ builder.Services.AddOpenApi();
 builder.Services.AddControllers();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure();
+builder.Services.AddMcpOAuth(builder.Configuration, builder.Environment);
+builder.Services
+    .AddMcpServer()
+    .WithHttpTransport(options => options.Stateless = true)
+    .WithToolsFromAssembly();
 
 const string ClientCorsPolicy = "ClientCorsPolicy";
 builder.Services.AddCors(options =>
@@ -30,6 +36,11 @@ app.UseHttpsRedirection();
 
 app.UseCors(ClientCorsPolicy);
 
+app.UseAuthentication();
+app.UseAuthorization();
+
 app.MapControllers();
+app.MapMcpOAuth();
+app.MapMcp("/mcp").RequireAuthorization();
 
 app.Run();
